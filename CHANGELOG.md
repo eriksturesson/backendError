@@ -23,6 +23,7 @@ Fully backward compatible — no changes are required for existing code, includi
 
 ### Fixed
 
+- Upgraded the `typescript` devDependency from 4.9.5 to 7.x (`moduleResolution`/`module` updated from the removed `node` to `Node16` accordingly) and `@types/node` to 22.20.1. Purely a build-time change — compiled output is still plain CommonJS, unchanged for consumers.
 - Removed `dotenv`, `security-reporter`, and `typescript` from `dependencies` — none of them are used by the library's source, so every consumer was unnecessarily installing them (including `security-reporter`'s own optional `puppeteer` dependency) as transitive production dependencies. `typescript` moved to `devDependencies`; the rest were dropped entirely. `backend-error` now ships with zero runtime dependencies.
 - Fixed the `test` script, which pointed at a `src/test/test.ts` file that never existed in this repository.
 - Removed a stray duplicate `dist/types/` declaration tree left over from a previous build config; `dist/*.d.ts` next to their `.js` files (as pointed to by `"types"` in `package.json`) were already sufficient.

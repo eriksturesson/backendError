@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.httpErrorFormatter = void 0;
+exports.httpErrorFormatter = httpErrorFormatter;
 const BackendError_1 = require("./BackendError");
 function isValidStatusCode(code) {
     return typeof code === "number" && Number.isInteger(code) && code >= 100 && code <= 599;
@@ -60,5 +60,4 @@ function httpErrorFormatter(err, opts = {}) {
     const body = showUser ? { message } : { message: INTERNAL_SERVER_ERROR };
     return { status, body, showUser, message };
 }
-exports.httpErrorFormatter = httpErrorFormatter;
 //# sourceMappingURL=httpErrorFormatter.js.map

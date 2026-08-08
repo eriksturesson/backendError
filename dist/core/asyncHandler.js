@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.asyncHandler = void 0;
+exports.asyncHandler = asyncHandler;
 const httpErrorFormatter_1 = require("./httpErrorFormatter");
 /**
  * Wraps an async Express-style controller so any thrown/rejected error is
@@ -21,5 +21,4 @@ function asyncHandler(fn) {
         }
     };
 }
-exports.asyncHandler = asyncHandler;
 //# sourceMappingURL=asyncHandler.js.map

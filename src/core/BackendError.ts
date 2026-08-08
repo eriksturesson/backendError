@@ -1,5 +1,9 @@
 import { BackendErrorHelperOptions, BackendErrorOptions, Severity } from "../interfaces/Types";
 
+// V8-only (Node, Chrome); not part of the standard ErrorConstructor type, so
+// it's typed locally instead of depending on @types/node's global augmentation.
+type V8ErrorConstructor = { captureStackTrace?: (targetObject: object, constructorOpt?: Function) => void };
+
 export class BackendError extends Error {
   public isOperational: boolean;
   public showUser: boolean;
@@ -19,8 +23,9 @@ export class BackendError extends Error {
 
     Object.setPrototypeOf(this, BackendError.prototype);
 
-    if (typeof Error.captureStackTrace === "function") {
-      Error.captureStackTrace(this, BackendError);
+    const v8Error = Error as unknown as V8ErrorConstructor;
+    if (typeof v8Error.captureStackTrace === "function") {
+      v8Error.captureStackTrace(this, BackendError);
     }
   }
 

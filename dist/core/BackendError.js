@@ -12,8 +12,9 @@ class BackendError extends Error {
         this.code = options.code;
         this.data = options.data;
         Object.setPrototypeOf(this, BackendError.prototype);
-        if (typeof Error.captureStackTrace === "function") {
-            Error.captureStackTrace(this, BackendError);
+        const v8Error = Error;
+        if (typeof v8Error.captureStackTrace === "function") {
+            v8Error.captureStackTrace(this, BackendError);
         }
     }
     // Ordered by HTTP status code (ascending)
