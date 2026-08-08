@@ -4,7 +4,7 @@ exports.BackendError = void 0;
 class BackendError extends Error {
     constructor(options) {
         var _a, _b, _c;
-        super(options.message);
+        super(options.message, options.cause !== undefined ? { cause: options.cause } : undefined);
         this.name = "BackendError";
         this.isOperational = (_a = options.isOperational) !== null && _a !== void 0 ? _a : true;
         this.showUser = (_b = options.showUser) !== null && _b !== void 0 ? _b : true;
@@ -12,49 +12,55 @@ class BackendError extends Error {
         this.code = options.code;
         this.data = options.data;
         Object.setPrototypeOf(this, BackendError.prototype);
+        if (typeof Error.captureStackTrace === "function") {
+            Error.captureStackTrace(this, BackendError);
+        }
     }
     // Ordered by HTTP status code (ascending)
-    static BadRequest(msg) {
-        return new BackendError({ message: msg, code: 400, severity: "warning", showUser: true });
+    static BadRequest(msg, opts) {
+        return new BackendError({ message: msg, code: 400, severity: "warning", showUser: true, ...opts });
     }
-    static Unauthorized(msg) {
-        return new BackendError({ message: msg, code: 401, severity: "warning", showUser: true });
+    static Unauthorized(msg, opts) {
+        return new BackendError({ message: msg, code: 401, severity: "warning", showUser: true, ...opts });
     }
-    static Forbidden(msg) {
-        return new BackendError({ message: msg, code: 403, severity: "warning", showUser: true });
+    static Forbidden(msg, opts) {
+        return new BackendError({ message: msg, code: 403, severity: "warning", showUser: true, ...opts });
     }
-    static NotFound(msg) {
-        return new BackendError({ message: msg, code: 404, severity: "warning", showUser: true });
+    static NotFound(msg, opts) {
+        return new BackendError({ message: msg, code: 404, severity: "warning", showUser: true, ...opts });
     }
     // 409 Conflict variants
-    static Conflict(msg) {
-        return new BackendError({ message: msg, code: 409, severity: "warning", showUser: true });
+    static Conflict(msg, opts) {
+        return new BackendError({ message: msg, code: 409, severity: "warning", showUser: true, ...opts });
     }
     // 422 Unprocessable / validation
-    static UnprocessableEntity(msg) {
-        return new BackendError({ message: msg, code: 422, severity: "warning", showUser: true });
+    static UnprocessableEntity(msg, opts) {
+        return new BackendError({ message: msg, code: 422, severity: "warning", showUser: true, ...opts });
     }
-    static FailedDependency(msg) {
-        return new BackendError({ message: msg, code: 424, severity: "warning", showUser: true });
+    static FailedDependency(msg, opts) {
+        return new BackendError({ message: msg, code: 424, severity: "warning", showUser: true, ...opts });
+    }
+    static TooManyRequests(msg, opts) {
+        return new BackendError({ message: msg, code: 429, severity: "warning", showUser: true, ...opts });
     }
     // 5xx server errors
-    static Internal(msg) {
-        return new BackendError({ message: msg, code: 500, severity: "critical", showUser: false });
+    static Internal(msg, opts) {
+        return new BackendError({ message: msg, code: 500, severity: "critical", showUser: false, ...opts });
     }
-    static NotImplemented(msg) {
-        return new BackendError({ message: msg, code: 501, severity: "error", showUser: true });
+    static NotImplemented(msg, opts) {
+        return new BackendError({ message: msg, code: 501, severity: "error", showUser: true, ...opts });
     }
-    static ExternalAPI(msg, code = 502) {
-        return new BackendError({ message: msg, code, severity: "critical", showUser: true });
+    static ExternalAPI(msg, code = 502, opts) {
+        return new BackendError({ message: msg, code, severity: "critical", showUser: true, ...opts });
     }
-    static ServiceUnavailable(msg) {
-        return new BackendError({ message: msg, code: 503, severity: "critical", showUser: false });
+    static ServiceUnavailable(msg, opts) {
+        return new BackendError({ message: msg, code: 503, severity: "critical", showUser: false, ...opts });
     }
-    static GatewayTimeout(msg) {
-        return new BackendError({ message: msg, code: 504, severity: "critical", showUser: false });
+    static GatewayTimeout(msg, opts) {
+        return new BackendError({ message: msg, code: 504, severity: "critical", showUser: false, ...opts });
     }
-    static InsufficientStorage(msg) {
-        return new BackendError({ message: msg, code: 507, severity: "critical", showUser: false });
+    static InsufficientStorage(msg, opts) {
+        return new BackendError({ message: msg, code: 507, severity: "critical", showUser: false, ...opts });
     }
 }
 exports.BackendError = BackendError;
