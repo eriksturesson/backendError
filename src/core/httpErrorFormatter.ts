@@ -4,6 +4,9 @@ function isValidStatusCode(code: unknown): code is number {
   return typeof code === "number" && Number.isInteger(code) && code >= 100 && code <= 599;
 }
 
+/**
+ * Options controlling how `httpErrorFormatter` treats native (non-`BackendError`) errors.
+ */
 export interface HttpErrorFormatterOptions {
   /**
    * When true (default), a native `Error` with a numeric `.status`/`.code`
@@ -17,6 +20,16 @@ export interface HttpErrorFormatterOptions {
 
 const INTERNAL_SERVER_ERROR = "Internal Server Error";
 
+/**
+ * Normalises an arbitrary thrown value into a structured, client-safe HTTP
+ * error: an HTTP `status` code, the JSON `body` to send, whether that body is
+ * meant to be shown to the user (`showUser`), and the underlying `message`.
+ * Recognises `BackendError` instances, native `Error`s (trusting `.status`/`.code`
+ * when allowed), plain strings, and unknown values.
+ * @param err the thrown value to format
+ * @param opts optional formatting options
+ * @returns an object with `status`, `body`, `showUser`, and `message`
+ */
 export function httpErrorFormatter(
   err: unknown,
   opts: HttpErrorFormatterOptions = {}

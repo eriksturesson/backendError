@@ -16,6 +16,8 @@ type ExpressLikeHandler = (
  * every controller. Only depends on the res.status().json() shape, so it
  * works with Express and any framework that mirrors that API without a
  * hard dependency on Express's types.
+ * @param fn the async controller handler to wrap
+ * @returns a wrapped handler that catches errors and responds via `res.status().json()`
  */
 export function asyncHandler(fn: ExpressLikeHandler): ExpressLikeHandler {
   return async (req, res, next) => {
