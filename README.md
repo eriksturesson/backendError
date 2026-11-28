@@ -151,7 +151,9 @@ app.post(
 );
 ```
 
-Any thrown or rejected error inside the handler is caught, run through `httpErrorFormatter`, and sent as the response — same guarantee as the manual wrapper shown at the top of this README, with no boilerplate per controller. `asyncHandler` only relies on `res.status(code).json(body)`, so it works with Express (and anything that mirrors that API) without adding Express as a dependency of this package.
+Use `asyncHandler(fn, { trustNativeStatus: false })` for controllers that handle untrusted third-party errors. This hides native errors and thrown strings while keeping intentional `BackendError` responses. If headers have already been sent, the error is passed to `next(err)` instead of writing a second response. The downstream error middleware remains responsible for safe logging.
+
+Any thrown or rejected error inside the handler before headers are sent is caught, run through `httpErrorFormatter`, and sent as the response — same guarantee as the manual wrapper shown at the top of this README, with no boilerplate per controller. `asyncHandler` only relies on `res.status(code).json(body)`, so it works with Express (and anything that mirrors that API) without adding Express as a dependency of this package.
 
 ---
 
@@ -173,8 +175,8 @@ This is additive: if you never set `isOperational`, nothing about your existing 
 ## 🔒 Security considerations
 
 - **`data` is not sanitized.** Anything you put in `data` is serialized straight into the JSON response when `showUser` is true. Don't put secrets, internal IDs, or raw database records in there for user-facing errors.
-- **Native `Error.status`/`.code` are trusted by default.** When `httpErrorFormatter` receives a plain `Error` (not a `BackendError`) with a numeric `.status` or `.code` property, it trusts that value and shows `err.message` to the client for 4xx codes. This mirrors how many HTTP client/middleware libraries attach status codes to their errors, but it also means a third-party error's message reaches the client without you writing it. If you don't control what ends up in `.message` for errors flowing through a given code path, either convert them to a `BackendError` explicitly or opt out with `httpErrorFormatter(err, { trustNativeStatus: false })`, which always falls back to a generic 500 for anything that isn't a `BackendError`.
-- **`httpErrorFormatter` never includes `err.stack`** in the returned `body`, only in the top-level `message` field of its return value — which is meant for your own server-side logging, not for sending to the client. Only send `body` (and `status`) in the HTTP response, as shown in every example above.
+- **Native `Error.status`/`.code` and thrown strings are trusted by default.** When `httpErrorFormatter` receives a plain `Error` (not a `BackendError`) with a numeric `.status` or `.code` property, it trusts that value and shows `err.message` to the client for 4xx codes. This mirrors how many HTTP client/middleware libraries attach status codes to their errors, but it also means a third-party error's message reaches the client without you writing it. If you don't control what ends up in `.message` for errors flowing through a given code path, either convert them to a `BackendError` explicitly or opt out with `httpErrorFormatter(err, { trustNativeStatus: false })`, which always falls back to a generic 500 for anything that isn't a `BackendError`.
+- **`httpErrorFormatter` never includes `err.stack`** in the returned `body`, only in the top-level `message` field of its return value — which is meant for your own server-side logging, not for sending to the client. Only send `body` (and `status`) in the HTTP response, as shown in every example above. The top-level `message` is the underlying message, not a sanitized message or a stack trace.
 
 ---
 
