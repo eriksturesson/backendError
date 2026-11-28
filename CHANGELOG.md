@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+- Strict formatter mode now also hides thrown strings, as documented. Default behavior is unchanged.
+- `asyncHandler(fn, options)` forwards formatter options and delegates to `next(err)` when headers have already been sent.
+
 ## [1.3.0] - 2026-08-08
 
 Fully backward compatible — no changes are required for existing code, including code that calls `httpErrorFormatter(err)` on its own outside the try/catch wrapper shown in the README.
