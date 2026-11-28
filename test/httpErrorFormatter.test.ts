@@ -131,3 +131,10 @@ describe("httpErrorFormatter — strings and unknowns", () => {
     }
   );
 });
+
+it("strict mode hides thrown strings while preserving the legacy default", () => {
+  expect(httpErrorFormatter("private-marker", { trustNativeStatus: false })).toEqual({
+    status: 500, body: { message: "Internal Server Error" }, showUser: false, message: "private-marker",
+  });
+  expect(httpErrorFormatter("legacy").status).toBe(400);
+});
