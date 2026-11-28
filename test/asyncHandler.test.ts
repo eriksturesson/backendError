@@ -50,3 +50,26 @@ describe("asyncHandler", () => {
     expect(res.json).toHaveBeenCalledWith({ message: "Internal Server Error" });
   });
 });
+
+it("passes strict options through without hiding intentional BackendErrors", async () => {
+  const res = mockRes();
+  const handler = asyncHandler(async () => { throw "private-marker"; }, { trustNativeStatus: false });
+  await handler({}, res, vi.fn());
+  expect(res.status).toHaveBeenCalledWith(500);
+  expect(res.json).toHaveBeenCalledWith({ message: "Internal Server Error" });
+  const expected = asyncHandler(async () => { throw BackendError.BadRequest("Expected"); }, { trustNativeStatus: false });
+  await expected({}, res, vi.fn());
+  expect(res.status).toHaveBeenCalledWith(400);
+  expect(res.json).toHaveBeenCalledWith({ message: "Expected", code: 400, severity: "warning" });
+});
+
+it("delegates after headers are sent instead of writing a second response", async () => {
+  const res = mockRes();
+  res.headersSent = true;
+  const next = vi.fn();
+  const err = new Error("stream failed");
+  await asyncHandler(async () => { throw err; })({}, res, next);
+  expect(next).toHaveBeenCalledWith(err);
+  expect(res.status).not.toHaveBeenCalled();
+  expect(res.json).not.toHaveBeenCalled();
+});
