@@ -54,8 +54,10 @@ function httpErrorFormatter(err, opts = {}) {
     }
     else if (typeof err === "string") {
         message = err;
-        status = 400;
-        showUser = true;
+        if (trustNativeStatus) {
+            status = 400;
+            showUser = true;
+        }
     }
     const body = showUser ? { message } : { message: INTERNAL_SERVER_ERROR };
     return { status, body, showUser, message };
