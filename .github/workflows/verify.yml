@@ -1,0 +1,46 @@
+name: Verify library
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      # npm 10 Arborist can crash while resolving Vitest 4.1 peers (npm/cli#9787).
+      - run: npm install --global npm@11
+      - run: npm --version
+      - run: npm ci --no-audit
+      - run: npm audit --audit-level=high
+      - run: npm test
+      - run: npm run build
+      - run: git diff --exit-code -- dist package-lock.json
+      - name: Pack and test public entrypoint (no publish)
+        shell: bash
+        run: |
+          set -euo pipefail
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          npm pack --pack-destination "$temp"
+          cd "$temp"
+          npm init -y >/dev/null
+          npm install --ignore-scripts --no-audit ./backend-error-*.tgz
+          node -e 'const assert=require("node:assert/strict"); const {BackendError,httpErrorFormatter,asyncHandler}=require("backend-error"); assert.equal(httpErrorFormatter("private",{trustNativeStatus:false}).status,500); assert.equal(httpErrorFormatter(BackendError.NotFound("missing")).status,404); assert.equal(typeof asyncHandler,"function")'
+          printf '%s\n' 'import { BackendError, httpErrorFormatter, asyncHandler, type HttpErrorFormatterOptions } from "backend-error";' 'const options: HttpErrorFormatterOptions = { trustNativeStatus: false };' 'httpErrorFormatter(BackendError.BadRequest("invalid"), options);' 'asyncHandler(async () => { throw new Error("test"); }, options);' > consumer.ts
+          "$GITHUB_WORKSPACE/node_modules/.bin/tsc" --noEmit --strict --module Node16 --moduleResolution Node16 --skipLibCheck consumer.ts
+          node --input-type=module -e 'import {BackendError,httpErrorFormatter} from "backend-error"; if(httpErrorFormatter(BackendError.BadRequest("invalid")).status!==400) process.exit(1)'
+

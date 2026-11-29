@@ -1,5 +1,7 @@
+import { type HttpErrorFormatterOptions } from "./httpErrorFormatter";
 type ExpressLikeRequest = any;
 type ExpressLikeResponse = {
+    headersSent?: boolean;
     status: (code: number) => {
         json: (body: any) => any;
     };
@@ -14,6 +16,6 @@ type ExpressLikeHandler = (req: ExpressLikeRequest, res: ExpressLikeResponse, ne
  * works with Express and any framework that mirrors that API without a
  * hard dependency on Express's types.
  */
-export declare function asyncHandler(fn: ExpressLikeHandler): ExpressLikeHandler;
+export declare function asyncHandler(fn: ExpressLikeHandler, opts?: HttpErrorFormatterOptions): ExpressLikeHandler;
 export {};
 //# sourceMappingURL=asyncHandler.d.ts.map

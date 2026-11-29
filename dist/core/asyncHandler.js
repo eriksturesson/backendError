@@ -10,13 +10,16 @@ const httpErrorFormatter_1 = require("./httpErrorFormatter");
  * works with Express and any framework that mirrors that API without a
  * hard dependency on Express's types.
  */
-function asyncHandler(fn) {
+function asyncHandler(fn, opts = {}) {
     return async (req, res, next) => {
         try {
             await fn(req, res, next);
         }
         catch (err) {
-            const { status, body } = (0, httpErrorFormatter_1.httpErrorFormatter)(err);
+            if (res.headersSent) {
+                return next(err);
+            }
+            const { status, body } = (0, httpErrorFormatter_1.httpErrorFormatter)(err, opts);
             res.status(status).json(body);
         }
     };
