@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [1.3.1] - Unreleased
 
 - Strict formatter mode now also hides thrown strings, as documented. Default behavior is unchanged.
 - `asyncHandler(fn, options)` forwards formatter options and delegates to `next(err)` when headers have already been sent.
