@@ -1,0 +1,176 @@
+name: Release
+on:
+  pull_request:
+    branches: [master]
+    paths: ['.github/workflows/release.yml']
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      verify_tag:
+        description: 'Existing release tag (read-only verification; never publishes)'
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  verify-and-pack:
+    if: github.event_name == 'pull_request' || (github.event_name == 'release' && !github.event.release.prerelease)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Verify stable release tag
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          test "$RELEASE_TAG" = "v$(node -p 'require("./package.json").version')"
+          git merge-base --is-ancestor HEAD refs/remotes/origin/master
+          test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" = false
+      - run: npm ci --ignore-scripts --no-audit
+      - run: npm audit --audit-level=high
+      - name: Test and build
+        run: |
+          set -euo pipefail
+          npm test
+          npm run build
+          git diff --exit-code -- dist package-lock.json
+      - name: Pack and verify consumer
+        run: |
+          set -euo pipefail
+          mkdir release-out
+          version="$(node -p 'require("./package.json").version')"
+          npm pack --ignore-scripts --pack-destination release-out
+          archive="$PWD/release-out/backend-error-$version.tgz"
+          tar -tzf "$archive" > "$RUNNER_TEMP/package-files.txt"
+          grep -Fx package/dist/index.js "$RUNNER_TEMP/package-files.txt"
+          grep -Fx package/dist/index.d.ts "$RUNNER_TEMP/package-files.txt"
+          # MIT license is declared in the manifest.
+          if grep -E '(^|/)(\.env([^/]*|/)|node_modules/|src/|dist/test/)' "$RUNNER_TEMP/package-files.txt"; then exit 1; fi
+          npm sbom --package-lock-only --omit=dev --sbom-format=cyclonedx > release-out/sbom.json
+          node -e 'const a=require("node:assert/strict"); const s=require("./release-out/sbom.json"); a.equal(s.bomFormat,"CycloneDX"); a.equal(s.components.length,0)'
+          (cd release-out && sha256sum *.tgz sbom.json > SHA256SUMS)
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          npm install --prefix "$tmp" --ignore-scripts --no-audit --no-fund "$archive"
+          npm audit --prefix "$tmp" --omit=dev --audit-level=high
+          cd "$tmp"
+          node -e 'const a=require("node:assert/strict"); const {BackendError,httpErrorFormatter,asyncHandler}=require("backend-error"); a.equal(httpErrorFormatter("private",{trustNativeStatus:false}).status,500); a.equal(httpErrorFormatter(BackendError.NotFound("missing")).status,404); a.equal(typeof asyncHandler,"function")'
+          node --input-type=module -e 'import {BackendError,httpErrorFormatter} from "backend-error"; if(httpErrorFormatter(BackendError.BadRequest("invalid")).status!==400) process.exit(1)'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-release
+          path: release-out/
+          if-no-files-found: error
+          retention-days: 7
+
+  attach-evidence:
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    needs: verify-and-pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-release
+          path: release-out
+      - name: Attach verified release evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          cd release-out
+          sha256sum --strict -c SHA256SUMS
+          gh release upload "$RELEASE_TAG" sbom.json SHA256SUMS --repo "$GITHUB_REPOSITORY"
+
+  publish:
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    needs: [verify-and-pack, attach-evidence]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-release
+          path: release-out
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Publish verified archive using npm Trusted Publishing
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}"
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); if (!(a>11 || (a===11 && (b>5 || (b===5 && c>=1))))) process.exit(1)' "$(npm --version)"
+          unset NODE_AUTH_TOKEN NPM_TOKEN
+          test ! -e .npmrc
+          umask 077
+          config="$(mktemp "$RUNNER_TEMP/npm-oidc.XXXXXX")"
+          trap 'rm -f "$config"' EXIT
+          printf 'registry=https://registry.npmjs.org/\n' > "$config"
+          export NPM_CONFIG_USERCONFIG="$config" NPM_CONFIG_GLOBALCONFIG=/dev/null
+          (cd release-out && sha256sum --strict -c SHA256SUMS)
+          version="${RELEASE_TAG#v}"
+          archive="$PWD/release-out/backend-error-$version.tgz"
+          tar -xOzf "$archive" package/package.json | jq -e --arg version "$version" '.name == "backend-error" and .version == $version'
+          npm publish "$archive" --ignore-scripts --registry https://registry.npmjs.org
+          echo "Publish accepted; registry verification is independent."
+
+  verify-public-registry:
+    if: always() && ((github.event_name == 'release' && needs.publish.result == 'success') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'))
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Verify public archive and consumer without publish permissions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.verify_tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" = false
+          version="${RELEASE_TAG#v}"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --pattern sbom.json --dir "$tmp"
+          cd "$tmp"
+          for attempt in $(seq 1 20); do
+            if npm pack "backend-error@$version" --ignore-scripts --registry https://registry.npmjs.org --prefer-online --cache "$tmp/npm-cache" --pack-destination "$tmp"; then break; fi
+            test "$attempt" != 20
+            sleep 60
+          done
+          archive="backend-error-$version.tgz"
+          test "$(wc -l < SHA256SUMS)" -eq 2
+          awk -v expected="$archive" '$2 == expected && length($1)==64 && $1 ~ /^[a-f0-9]+$/ { n++ } END { exit(n!=1) }' SHA256SUMS
+          grep -Eq '^[a-f0-9]{64}  sbom\.json$' SHA256SUMS
+          sha256sum --strict -c SHA256SUMS
+          test "$(npm view backend-error version --registry https://registry.npmjs.org --prefer-online)" = "$version"
+          npm install --prefix "$tmp/consumer" --ignore-scripts --no-audit --no-fund "$tmp/$archive"
+          npm audit --prefix "$tmp/consumer" --omit=dev --audit-level=high
+          cd "$tmp/consumer"
+          node -e 'const a=require("node:assert/strict"); const {BackendError,httpErrorFormatter,asyncHandler}=require("backend-error"); a.equal(httpErrorFormatter("private",{trustNativeStatus:false}).status,500); a.equal(httpErrorFormatter(BackendError.NotFound("missing")).status,404); a.equal(typeof asyncHandler,"function")'
+          node --input-type=module -e 'import {BackendError,httpErrorFormatter} from "backend-error"; if(httpErrorFormatter(BackendError.BadRequest("invalid")).status!==400) process.exit(1)'
+          echo "Verified public package bytes, latest version and consumer."
