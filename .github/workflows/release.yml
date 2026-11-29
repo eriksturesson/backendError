@@ -36,6 +36,19 @@ jobs:
           test "$RELEASE_TAG" = "v$(node -p 'require("./package.json").version')"
           git merge-base --is-ancestor HEAD refs/remotes/origin/master
           test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" = false
+      - name: Check candidate version against public npm (read only)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          version="$(node -p 'require("./package.json").version')"
+          current="$(npm view backend-error version --registry https://registry.npmjs.org --prefer-online)"
+          npm view backend-error versions --json --registry https://registry.npmjs.org --prefer-online > "$RUNNER_TEMP/npm-versions.json"
+          printf 'Current public version: %s\nCandidate: %s\n' "$current" "$version"
+          base_version="$(git show refs/remotes/origin/master:package.json | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).version')"
+          if [[ "$EVENT_NAME" == release || "$version" != "$base_version" ]]; then
+            node -e 'const a=require("node:assert/strict"); const versions=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); a.ok(Array.isArray(versions)); a.ok(!versions.includes(process.argv[2]),"Candidate already published"); console.log("Candidate not yet published.")' "$RUNNER_TEMP/npm-versions.json" "$version"
+          fi
       - run: npm ci --ignore-scripts --no-audit
       - run: npm audit --audit-level=high
       - name: Test and build
