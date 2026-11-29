@@ -42,3 +42,26 @@ jobs:
           printf '%s\n' 'import { BackendError, httpErrorFormatter, asyncHandler, type HttpErrorFormatterOptions } from "backend-error";' 'const options: HttpErrorFormatterOptions = { trustNativeStatus: false };' 'httpErrorFormatter(BackendError.BadRequest("invalid"), options);' 'asyncHandler(async () => { throw new Error("test"); }, options);' > consumer.ts
           "$GITHUB_WORKSPACE/node_modules/.bin/tsc" --noEmit --strict --module Node16 --moduleResolution Node16 --skipLibCheck consumer.ts
           node --input-type=module -e 'import {BackendError,httpErrorFormatter} from "backend-error"; if(httpErrorFormatter(BackendError.BadRequest("invalid")).status!==400) process.exit(1)'
+
+      # Temporary public build-output transfer; remove once generated files are committed.
+      - name: Export generated lock and compiler output (HOME-469)
+        if: matrix.node == 24
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, hashlib, json, pathlib, subprocess
+          changed = subprocess.check_output(['git','diff','--name-only','--','dist'], text=True).splitlines()
+          untracked = subprocess.check_output(['git','ls-files','--others','--exclude-standard','--','dist'], text=True).splitlines()
+          paths = sorted(set(['package-lock.json'] + changed + untracked))
+          for name in paths:
+              p = pathlib.Path(name)
+              assert name == 'package-lock.json' or name.startswith('dist/')
+              data = p.read_bytes()
+              digest = hashlib.sha1(b'blob ' + str(len(data)).encode() + b'\0' + data).hexdigest()
+              encoded = base64.b64encode(data).decode()
+              chunks = [encoded[i:i+3000] for i in range(0,len(encoded),3000)] or ['']
+              for i, chunk in enumerate(chunks):
+                  print('HOME469_EXPORT '+json.dumps({'path':name,'sha':digest,'index':i,'count':len(chunks),'data':chunk}, separators=(',',':')))
+          print('HOME469_EXPORT_DONE '+str(len(paths)))
+          PY
