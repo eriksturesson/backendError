@@ -15,16 +15,19 @@ jobs:
       matrix:
         node: [22, 24]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # exact v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      # v1.1.0: npm 11 before npm ci (npm 10 Arborist can crash while resolving Vitest 4.1 peers, npm/cli#9787).
+      - uses: eriksturesson/shared-workflows/actions/node-ci@0aae66ad6cf074412eee82e5474133bdcae593f7 # v1.1.0
+        env:
+          NPM_CONFIG_AUDIT: 'false'
         with:
           node-version: ${{ matrix.node }}
-      # npm 10 Arborist can crash while resolving Vitest 4.1 peers (npm/cli#9787).
-      - run: npm install --global npm@11
-      - run: npm --version
-      - run: npm ci --no-audit
+          npm-version: '11'
+          run-lint: 'false'
+          run-tests: 'false'
+          run-build: 'false'
       - run: npm audit --audit-level=high
       - run: npm test
       - run: npm run build
